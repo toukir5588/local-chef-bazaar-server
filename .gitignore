@@ -1,0 +1,5 @@
+.vercel
+.faikJsonData
+.serviceAccountKey.json
+node_modules
+.env
