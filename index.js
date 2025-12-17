@@ -105,7 +105,6 @@ async function run() {
       const result = await mealsCollection.findOne({ _id: new ObjectId(id) });
       res.send(result);
     });
-   
 
     // Payment endpoints
     app.post("/create-checkout-session", async (req, res) => {
@@ -132,11 +131,13 @@ async function run() {
           mealId: paymentInfo?.mealId,
           customer: paymentInfo?.customer.email,
           quantity: paymentInfo?.quantity,
-          
-           receiverRegion: paymentInfo?.customer?.deliveryData.receiverRegion ,
-             receiverDistrict: paymentInfo?.customer?.deliveryData.receiverDistrict ,
-             receiverCoveredArea: paymentInfo?.customer?.deliveryData.receiverCoveredArea ,
-             receiverAddress: paymentInfo?.customer?.deliveryData.receiverAddress ,
+
+          receiverRegion: paymentInfo?.customer?.deliveryData.receiverRegion,
+          receiverDistrict:
+            paymentInfo?.customer?.deliveryData.receiverDistrict,
+          receiverCoveredArea:
+            paymentInfo?.customer?.deliveryData.receiverCoveredArea,
+          receiverAddress: paymentInfo?.customer?.deliveryData.receiverAddress,
         },
         success_url: `${process.env.CLIENT_DOMAIN}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${process.env.CLIENT_DOMAIN}/meal/${paymentInfo?.mealId}`,
@@ -161,14 +162,13 @@ async function run() {
           transactionId: session.payment_intent,
           customer: session.metadata.customer,
           quantity: session.metadata.quantity,
-              addressData:{
-
-            receiverRegion: session.metadata.receiverRegion ,
-               receiverDistrict: session.metadata.receiverDistrict ,
-               receiverCoveredArea: session.metadata.receiverCoveredArea ,
-               receiverAddress: session.metadata.receiverAddress ,
+          addressData: {
+            receiverRegion: session.metadata.receiverRegion,
+            receiverDistrict: session.metadata.receiverDistrict,
+            receiverCoveredArea: session.metadata.receiverCoveredArea,
+            receiverAddress: session.metadata.receiverAddress,
           },
-          
+
           status: "pending",
           chefId: meal.chefId,
           mealName: meal.foodName,
@@ -190,12 +190,11 @@ async function run() {
           orderId: result.insertedId,
         });
       }
-     
-        res.send({
-          transactionId: session.payment_intent,
-          orderId: order._id,
-        });
-     
+
+      res.send({
+        transactionId: session.payment_intent,
+        orderId: order._id,
+      });
     });
 
     // get all orders for a customer by email
@@ -206,9 +205,11 @@ async function run() {
       res.send(result);
     });
 
-     app.delete("/delete-meal/:id", async (req, res) => {
+    app.delete("/delete-meal/:id", async (req, res) => {
       const id = req.params.id;
-      const result = await ordersCollection.deleteOne({ _id: new ObjectId(id) });
+      const result = await ordersCollection.deleteOne({
+        _id: new ObjectId(id),
+      });
       res.send(result);
     });
 
@@ -273,17 +274,57 @@ async function run() {
     });
 
     // save become-chef request
-    app.post("/become-chef", verifyJWT, async (req, res) => {
-      const email = req.tokenEmail;
-      const alreadyExists = await chefRequestsCollection.findOne({ email });
-      if (alreadyExists)
-        return res
-          .status(409)
-          .send({ message: "Already requested, wait koro." });
+    // app.post("/become-chef", verifyJWT, async (req, res) => {
+    //   const email = req.tokenEmail;
+    //   const alreadyExists = await chefRequestsCollection.findOne({ email });
+    //   if (alreadyExists)
+    //     return res
+    //       .status(409)
+    //       .send({ message: "Already requested, wait koro." });
 
-      const result = await chefRequestsCollection.insertOne({ email });
+    //   const result = await chefRequestsCollection.insertOne({ email });
+    //   res.send(result);
+    // });
+    // save become-chef request
+    app.post("/become-chef", verifyJWT, async (req, res) => {
+      const requestData = req.body;
+      const email = req.tokenEmail;
+
+      const alreadyExists = await chefRequestsCollection.findOne({
+        userEmail: email,
+      });
+
+      if (alreadyExists) {
+        return res.status(409).send({
+          message: "You have already sent a request. Please wait for approval.",
+        });
+      }
+
+      const finalRequest = {
+        userName: requestData.userName,
+        userEmail: email,
+        requestType: "chef",
+        requestStatus: "pending",
+        requestTime: new Date().toISOString(),
+      };
+
+      const result = await chefRequestsCollection.insertOne(finalRequest);
       res.send(result);
     });
+
+    // Cancel or Reject a chef request
+    app.delete(
+      "/cancel-request/:email",
+      verifyJWT,
+      verifyADMIN,
+      async (req, res) => {
+        const email = req.params.email;
+        const query = { userEmail: email }; 
+
+        const result = await chefRequestsCollection.deleteOne(query);
+        res.send(result);
+      }
+    );
 
     // get all chef requests for admin
     app.get("/chef-requests", verifyJWT, verifyADMIN, async (req, res) => {
