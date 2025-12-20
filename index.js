@@ -54,6 +54,8 @@ async function run() {
     const mealsCollection = db.collection("meals");
     const ordersCollection = db.collection("orders");
     const usersCollection = db.collection("users");
+    const favoritesCollection = db.collection("favorites");
+    const reviewsCollection = db.collection("reviews");
     const chefRequestsCollection = db.collection("chefRequests");
 
     // role middlewares
@@ -79,20 +81,22 @@ async function run() {
     };
 
     // Save a meal data in db
-    app.post("/meals", verifyJWT, verifyCHEF, async (req, res) => {
+    app.post("/meals",  async (req, res) => {
       const mealData = req.body;
       console.log(mealData);
       const result = await mealsCollection.insertOne(mealData);
       res.send(result);
     });
 
-    app.post("/meals", async (req, res) => {
-      const mealData = req.body;
-      console.log(mealData);
-      const result = await mealsCollection.insertOne(mealData);
+
+
+    // get latest meals from db
+    app.get("/latest-meals", async (req, res) => {
+      const cursor = mealsCollection.find().sort({ createdAt: -1 }).limit(6);
+
+      const result = await cursor.toArray();
       res.send(result);
     });
-
     // get all meals from db
     app.get("/meals", async (req, res) => {
       const result = await mealsCollection.find().toArray();
@@ -172,6 +176,7 @@ async function run() {
           status: "pending",
           chefId: meal.chefId,
           mealName: meal.foodName,
+          chefEmail: meal.userEmail || meal.chefEmail,
           category: meal.category,
           price: session.amount_total / 100,
           image: meal?.foodImage,
@@ -213,6 +218,108 @@ async function run() {
       res.send(result);
     });
 
+    // --- Favorites Collection Routes ---
+
+// 1. Save a meal to favorites
+// app.post("/favorites", verifyJWT, async (req, res) => {
+//   const favoriteData = req.body;
+//   // Check if already exists to prevent duplicates
+//   const query = { mealId: favoriteData.mealId, userEmail: favoriteData.userEmail };
+//   const alreadyExists = await favoritesCollection.findOne(query);
+//   if (alreadyExists) return res.status(409).send({ message: "Already in favorites!" });
+
+//   const result = await favoritesCollection.insertOne(favoriteData);
+//   res.send(result);
+// });
+
+// // 2. Get all favorites for a specific user
+// app.get("/favorites/:email", verifyJWT, async (req, res) => {
+//   const email = req.params.email;
+//   const result = await favoritesCollection.find({ userEmail: email }).toArray();
+//   res.send(result);
+// });
+
+// // 3. Remove a meal from favorites
+// app.delete("/favorite/:id", verifyJWT, async (req, res) => {
+//   const id = req.params.id;
+//   const result = await favoritesCollection.deleteOne({ _id: new ObjectId(id) });
+//   res.send(result);
+// });
+
+// // --- Reviews Collection Routes ---
+
+// // 4. Save a new review
+// app.post("/reviews", verifyJWT, async (req, res) => {
+//   const review = req.body;
+//   const result = await reviewsCollection.insertOne(review);
+//   res.send(result);
+// });
+
+// // 5. Get all reviews 
+// app.get("/all-reviews", async (req, res) => {
+//   const  result = await reviewsCollection.find().toArray();
+//   res.send(result);
+// });
+// // 5. Get reviews by user email
+// app.get("/my-reviews/:email", verifyJWT, async (req, res) => {
+//   const email = req.params.email;
+//   const result = await reviewsCollection.find({ userEmail: email }).toArray();
+//   res.send(result);
+// });
+
+// // 6. Update a review
+// app.patch("/review/:id", verifyJWT, async (req, res) => {
+//   const id = req.params.id;
+//   const { rating, comment } = req.body;
+//   const filter = { _id: new ObjectId(id) };
+//   const updateDoc = { $set: { rating, comment } };
+//   const result = await reviewsCollection.updateOne(filter, updateDoc);
+//   res.send(result);
+// });
+
+// // 7. Delete a review
+// app.delete("/review/:id", verifyJWT, async (req, res) => {
+//   const id = req.params.id;
+//   const result = await reviewsCollection.deleteOne({ _id: new ObjectId(id) });
+//   res.send(result);
+// });
+
+
+// --- Favorites Collection Routes ---
+app.post("/favorites", verifyJWT, async (req, res) => {
+  const favoriteData = req.body;
+  const query = { mealId: favoriteData.mealId, userEmail: favoriteData.userEmail };
+  const alreadyExists = await favoritesCollection.findOne(query);
+  if (alreadyExists) return res.status(409).send({ message: "Already in favorites!" });
+  const result = await favoritesCollection.insertOne(favoriteData);
+  res.send(result);
+});
+
+app.get("/favorites/:email", verifyJWT, async (req, res) => {
+  const email = req.params.email;
+  const result = await favoritesCollection.find({ userEmail: email }).toArray();
+  res.send(result);
+});
+
+app.delete("/favorite/:id", verifyJWT, async (req, res) => {
+  const id = req.params.id;
+  const result = await favoritesCollection.deleteOne({ _id: new ObjectId(id) });
+  res.send(result);
+});
+
+// --- Reviews Collection Routes ---
+app.post("/reviews", verifyJWT, async (req, res) => {
+  const review = req.body;
+  const result = await reviewsCollection.insertOne(review);
+  res.send(result);
+});
+
+app.get("/all-reviews", async (req, res) => {
+  const result = await reviewsCollection.find().toArray();
+  res.send(result);
+});
+
+
     // get all orders for a chef by email
     app.get(
       "/manage-orders/:email",
@@ -220,13 +327,29 @@ async function run() {
       verifyCHEF,
       async (req, res) => {
         const email = req.params.email;
+        const decodedEmail = req.tokenEmail;
+        if (email !== decodedEmail) {
+          return res.status(403).send({ message: "Forbidden Access" });
+        }
 
-        const result = await ordersCollection
-          .find({ "chef.email": email })
-          .toArray();
+        const query = { chefEmail: email };
+
+        const result = await ordersCollection.find(query).toArray();
         res.send(result);
       }
     );
+
+    // update order status 
+app.patch("/update-status/:id", verifyJWT, verifyCHEF, async (req, res) => {
+  const id = req.params.id;
+  const { status } = req.body;
+  
+  const query = { _id: new ObjectId(id) };
+  const updateDoc = { $set: { status } };
+  
+  const result = await ordersCollection.updateOne(query, updateDoc);
+  res.send(result);
+});
 
     // get all meals for a chef by email
     app.get("/my-inventory/:email", verifyJWT, verifyCHEF, async (req, res) => {
@@ -267,10 +390,21 @@ async function run() {
       res.send(result);
     });
 
+    // Get specific user by email to retrieve chefId and role
+    app.get("/users/:email", verifyJWT, async (req, res) => {
+      const email = req.params.email;
+      const query = { email: email };
+      const result = await usersCollection.findOne(query);
+      res.send(result);
+    });
+
     // get a user's role
     app.get("/user/role", verifyJWT, async (req, res) => {
       const result = await usersCollection.findOne({ email: req.tokenEmail });
-      res.send({ role: result?.role });
+      res.send({
+        role: result?.role,
+        chefId: result?.chefId || null,
+      });
     });
 
     // save become-chef request
@@ -319,7 +453,7 @@ async function run() {
       verifyADMIN,
       async (req, res) => {
         const email = req.params.email;
-        const query = { userEmail: email }; 
+        const query = { userEmail: email };
 
         const result = await chefRequestsCollection.deleteOne(query);
         res.send(result);
@@ -344,12 +478,24 @@ async function run() {
     // update a user's role
     app.patch("/update-role", verifyJWT, verifyADMIN, async (req, res) => {
       const { email, role } = req.body;
-      const result = await usersCollection.updateOne(
-        { email },
-        { $set: { role } }
-      );
-      await chefRequestsCollection.deleteOne({ email });
 
+      // ১. চেক করুন ইউজারটির অলরেডি কোনো chefId আছে কি না
+      const user = await usersCollection.findOne({ email });
+
+      let updateDoc = { $set: { role } };
+
+      // ২. যদি তাকে 'chef' বানানো হয় এবং তার আগে কোনো chefId না থাকে
+      if (role === "chef" && !user.chefId) {
+        //ei muhurte kotojon chef ache ta count kora hocche
+        const chefCount = await usersCollection.countDocuments({
+          chefId: { $exists: true },
+        });
+
+        // now assign a new chefId
+        updateDoc.$set.chefId = chefCount + 1;
+      }
+
+      const result = await usersCollection.updateOne({ email }, updateDoc);
       res.send(result);
     });
 
