@@ -4,3 +4,4 @@ serviceAccountKey.json
 node_modules
 data.json
 .env
+.vercel

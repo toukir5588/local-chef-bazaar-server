@@ -81,7 +81,7 @@ async function run() {
     };
 
     // Save a meal data in db
-    app.post("/meals",  async (req, res) => {
+    app.post("/meals", verifyJWT, verifyCHEF, async (req, res) => {
       const mealData = req.body;
       console.log(mealData);
       const result = await mealsCollection.insertOne(mealData);
@@ -100,6 +100,10 @@ async function run() {
     // get all meals from db
     app.get("/meals", async (req, res) => {
       const result = await mealsCollection.find().toArray();
+      res.send(result);
+    });
+    app.get("/reviews", async (req, res) => {
+      const result = await reviewsCollection.find().toArray();
       res.send(result);
     });
 
